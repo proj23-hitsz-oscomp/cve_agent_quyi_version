@@ -7,24 +7,24 @@ cve_query:
 # 补丁改写配置
 patch_rewriter:
   llm:
-    api_key: ${ANTHROPIC_AUTH_TOKEN}  # 从环境变量读取
-    api_base: ${ANTHROPIC_BASE_URL}
-    model: claude-opus-4-7
+    api_key: "tp-c5aiwhqcc7sisn6yas5qmisl3y8stukockbr85zilfys802j"
+    api_base: "https://token-plan-cn.xiaomimimo.com/anthropic"
+    model: "mimo-v2.5-pro"
     temperature: 0.7
     max_tokens: 4096
 
 # QEMU 虚拟机配置
 qemu:
-  qemu_bin: /usr/local/qemu/bin/qemu-system-x86_64
-  qemu_img: /usr/local/qemu/bin/qemu-img
+  qemu_bin: /usr/bin/qemu-system-x86_64
+  qemu_img: /usr/bin/qemu-img
   vm_name: anolis-livepatch
-  image_path: qemu/images/anolis.qcow2
+  image_path: /home/joe/桌面/os/vm_images/AnolisOS-23.4-x86_64.qcow2
   memory: 4G
   cpus: 4
   ssh_port: 2222
   ssh_user: root
-  ssh_password: anolis
-  ssh_key_path: qemu/ssh_keys/id_rsa
+  ssh_password: "230096"
+  ssh_key_path: /home/joe/.ssh/id_rsa
 
 # 内核配置
 kernel_version: 6.6.102-5.2.an23

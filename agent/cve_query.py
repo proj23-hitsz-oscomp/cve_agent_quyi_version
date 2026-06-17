@@ -170,7 +170,10 @@ class CVEQuery:
         patterns = [
             r'/commit/([0-9a-f]{40})',
             r'/commit/([0-9a-f]{12,40})',
+            r'/c/([0-9a-f]{40})',
+            r'/c/([0-9a-f]{12,40})',
             r'id=([0-9a-f]{40})',
+            r'/([0-9a-f]{40})$',
         ]
 
         for pattern in patterns:
@@ -246,25 +249,90 @@ class CVEQuery:
         try:
             logger.info(f"下载补丁: {commit_id}")
 
-            # 方法 1: 从 git.kernel.org 下载
+            # 方法 1: 使用 curl 下载（避免 Cloudflare 拦截）
             patch_url = f"{self.linux_stable_url}/patch/?id={commit_id}"
 
-            response = requests.get(patch_url, timeout=60)
-            response.raise_for_status()
-
-            # 保存补丁
             Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-            with open(output_path, 'w') as f:
-                f.write(response.text)
 
-            logger.info(f"补丁已保存到: {output_path}")
-            return True
+            result = subprocess.run(
+                ['curl', '-sL', '--max-time', '60', '-o', output_path, patch_url],
+                capture_output=True,
+                text=True,
+                timeout=90
+            )
+
+            if result.returncode == 0 and Path(output_path).exists():
+                # 验证下载内容是否是有效的补丁
+                with open(output_path, 'r') as f:
+                    content = f.read(500)
+
+                if content.startswith('From ') or content.startswith('---') or 'diff --git' in content:
+                    # 转换 git format-patch 为标准 unified diff
+                    self._convert_to_unified_diff(output_path)
+                    logger.info(f"补丁已保存到: {output_path}")
+                    return True
+                else:
+                    logger.warning(f"下载内容不是有效补丁，尝试其他方法")
+                    Path(output_path).unlink(missing_ok=True)
+
+            # 方法 2: 如果有本地仓库，使用 git format-patch
+            return self._export_patch_from_local(commit_id, output_path)
 
         except Exception as e:
             logger.error(f"下载补丁失败: {e}")
 
             # 方法 2: 如果有本地仓库，使用 git format-patch
             return self._export_patch_from_local(commit_id, output_path)
+
+    def _convert_to_unified_diff(self, patch_path: str) -> None:
+        """
+        将 git format-patch 转换为标准 unified diff 格式
+
+        Args:
+            patch_path: 补丁文件路径
+        """
+        try:
+            with open(patch_path, 'r') as f:
+                content = f.read()
+
+            # 如果已经是 unified diff 格式，直接返回
+            if content.startswith('---'):
+                return
+
+            # 提取 diff 部分（从第一个 "diff --git" 开始）
+            diff_start = content.find('diff --git')
+            if diff_start == -1:
+                logger.warning("无法找到 diff 部分")
+                return
+
+            # 提取文件路径
+            import re
+            file_match = re.search(r'diff --git a/(.*?) b/', content[diff_start:])
+            if not file_match:
+                logger.warning("无法提取文件路径")
+                return
+
+            file_path = file_match.group(1)
+
+            # 提取 diff 内容
+            diff_content = content[diff_start:]
+
+            # 转换为 unified diff 格式
+            unified_diff = f"--- a/{file_path}\n+++ b/{file_path}\n"
+
+            # 提取 hunk 内容
+            hunk_start = diff_content.find('@@')
+            if hunk_start != -1:
+                unified_diff += diff_content[hunk_start:]
+
+            # 保存转换后的补丁
+            with open(patch_path, 'w') as f:
+                f.write(unified_diff)
+
+            logger.info("已转换为 unified diff 格式")
+
+        except Exception as e:
+            logger.error(f"转换补丁格式失败: {e}")
 
     def _export_patch_from_local(self, commit_id: str, output_path: str) -> bool:
         """从本地仓库导出补丁"""

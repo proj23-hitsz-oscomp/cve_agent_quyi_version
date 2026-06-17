@@ -46,6 +46,8 @@ class KpatchWrapper:
             r"error: conflicting types",
             r"error: .* has no member named",
             r"compilation terminated",
+            r"\.c:\d+:\d+: error:",
+            r"error:.*\.c:",
         ],
 
         # 初始化函数修改
